@@ -54,7 +54,7 @@ O sistema funciona com uma "sociedade" de agentes especializados:
 
 ## 🐾 Sobre o nome
 
-O projeto é inspirado no **Manga**, meu cão. Ele tem curiosidade, atenção aos detalhes e paciência - exatamente o que um bom mentor precisa ter, mas ele morde se chegar muito perto.
+O projeto é inspirado no **Manga**, meu cão. Ele tem curiosidade, atenção aos detalhes e paciência - exatamente o que um bom mentor precisa ter, mas ele morde se você for o Baltazar.
 
 ## Roadmap
 
