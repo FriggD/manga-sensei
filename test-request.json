@@ -1,0 +1,11 @@
+{
+  "model": "gpt-4",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Analise este código C# e identifique problemas: public class Test { public void Method() { string s = null; s.ToString(); } }"
+    }
+  ],
+  "max_tokens": 500,
+  "temperature": 0.7
+}

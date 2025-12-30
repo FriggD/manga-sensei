@@ -1,0 +1,181 @@
+version: '3.8'
+
+services:
+  # Database Services
+  postgres:
+    image: postgres:15
+    container_name: mangasensei-postgres
+    environment:
+      POSTGRES_DB: mangasensei
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - mangasensei-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  redis:
+    image: redis:7-alpine
+    container_name: mangasensei-redis
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - mangasensei-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # XMPP Server for SPADE Agents
+  prosody:
+    image: prosody/prosody:0.12
+    container_name: mangasensei-xmpp
+    environment:
+      LOCAL: localhost
+      DOMAIN: localhost
+      ADMIN: admin@localhost
+      PASSWORD: ${XMPP_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./config/prosody.cfg.lua:/etc/prosody/prosody.cfg.lua
+      - prosody_data:/var/lib/prosody
+    ports:
+      - "5222:5222"
+      - "5269:5269"
+    networks:
+      - mangasensei-network
+    healthcheck:
+      test: ["CMD", "prosodyctl", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # MangaSensei API
+  api:
+    build:
+      context: .
+      dockerfile: src/MangaSensei.Api/Dockerfile
+    container_name: mangasensei-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:80
+      ConnectionStrings__DefaultConnection: "Host=postgres;Database=mangasensei;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}"
+      Redis__ConnectionString: "redis:6379,password=${REDIS_PASSWORD:-redis}"
+      OpenAI__ApiKey: ${OPENAI_API_KEY}
+      OpenAI__Model: ${OPENAI_MODEL:-gpt-4}
+      OpenAI__EmbeddingModel: ${OPENAI_EMBEDDING_MODEL:-text-embedding-ada-002}
+    ports:
+      - "5000:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - mangasensei-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # SPADE Agents
+  agents:
+    build:
+      context: ./agents
+      dockerfile: Dockerfile
+    container_name: mangasensei-agents
+    environment:
+      XMPP_SERVER: prosody
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: mangasensei
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis}
+    depends_on:
+      prosody:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - mangasensei-network
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock  # For code execution sandbox
+    restart: unless-stopped
+
+  # Monitoring Services
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: mangasensei-prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - mangasensei-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: mangasensei-grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - mangasensei-network
+
+  # Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: mangasensei-nginx
+    volumes:
+      - ./config/nginx.conf:/etc/nginx/nginx.conf
+      - ./ssl:/etc/nginx/ssl
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - api
+      - grafana
+    networks:
+      - mangasensei-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  prosody_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  mangasensei-network:
+    driver: bridge
