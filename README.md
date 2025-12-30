@@ -2,6 +2,18 @@
 
 Um mentor digital que te ajuda a virar um dev melhor através de mini desafios personalizados.
 
+## 📚 **Documentação Completa**
+
+👉 **[Acesse a documentação organizada](docs/README.md)**
+
+### **Links Rápidos:**
+- 🎯 **[Guia do Usuário](docs/user-guide/GUIA_DO_USUARIO.md)** - Como usar o sistema
+- 🏗️ **[Arquitetura](docs/architecture/VISION.md)** - Visão técnica completa
+- 🚀 **[Deploy](docs/deployment/README.md)** - Como instalar e executar
+- 📊 **[Fase 4](docs/phases/README_PHASE4.md)** - Sistema completo de produção
+
+---
+
 Sabe quando você fica travado em um conceito ou percebe que tem gaps no seu código? O MangaSensei analisa o que você escreve, identifica onde você pode melhorar e cria exercícios sob medida pra você praticar.
 
 ## Por que criei isso?
